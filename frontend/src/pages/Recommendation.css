@@ -3106,3 +3106,9 @@
     gap: 8px;
   }
 }
+@media (max-width: 520px) {
+  .recommendation-page {
+    overflow-x: hidden;
+    max-width: 100%;
+  }
+}
