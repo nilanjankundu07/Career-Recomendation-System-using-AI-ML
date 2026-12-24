@@ -9,83 +9,137 @@ from database import SessionLocal
 router = APIRouter()
 
 MAX_SKILL_RATING = 10
+TECH_WEIGHT = 0.8
+SOFT_WEIGHT = 0.2
 
 
 def _calculate_career_metrics(student: Student) -> Dict[str, Dict[str, Any]]:
-    core_lang = max(student.java_skill, student.cpp_skill, student.c_skill)
+    # Primary language strength + breadth across Java, C++, and C
+    langs = sorted(
+        [student.java_skill, student.cpp_skill, student.c_skill],
+        reverse=True,
+    )
+    primary_lang = langs[0]
+    secondary_lang = round((langs[1] + langs[2]) / 2)
 
-    # Integer weights: 2 = core skill, 3 = combined domain slot, 1 = supporting/general
-    career_skill_weights = {
-        "Software Engineer": [
-            (core_lang, 2),
-            (student.web_development_skill, 2),
-            (student.dsa_skill, 2),
-            (student.git_github_skill, 1),
-            (student.problem_solving, 1),
-            (student.logical_reasoning, 1),
-            (student.communication, 1),
-        ],
-        "Data Analyst": [
-            (student.sql_skill, 2),
-            (student.data_analysis_skill, 2),
-            (student.ms_excel_skill, 1),
-            (student.power_bi_skill, 1),
-            (student.tableau_skill, 1),
-            (student.statistics_skill, 1),
-            (student.data_visualization_skill, 1),
-            (student.analytical_thinking, 1),
-            (student.communication, 1),
-        ],
-        "Data Scientist": [
-            (student.python_skill, 2),
-            (student.data_analysis_skill, 2),
-            (student.machine_learning_skill, 2),
-            (student.statistics_skill, 2),
-            (student.problem_solving, 1),
-            (student.analytical_thinking, 1),
-            (student.communication, 1),
-        ],
-        "ML Engineer": [
-            (student.python_skill, 2),
-            (student.machine_learning_skill, 2),
-            (student.dsa_skill, 1),
-            (student.git_github_skill, 1),
-            (student.problem_solving, 1),
-            (student.logical_reasoning, 1),
-            (student.communication, 1),
-        ],
-        "Database Administrator": [
-            (student.sql_skill, 2),
-            (student.database_management_skill, 2),
-            (student.logical_reasoning, 1),
-            (student.communication, 1),
-        ],
-        "Cloud Engineer": [
-            (student.cloud_computing_skill, 2),
-            (student.devops_skill, 2),
-            (student.networking_cybersecurity_skill, 1),
-            (student.git_github_skill, 1),
-            (student.problem_solving, 1),
-            (student.communication, 1),
-        ],
-        "Cybersecurity Analyst": [
-            (student.networking_cybersecurity_skill, 3),
-            (student.logical_reasoning, 1),
-            (student.problem_solving, 1),
-            (student.communication, 1),
-        ],
+    # Separate technical skills (80%) from soft/general skills (20%)
+    # so shorter career definitions aren't artificially inflated by soft skills.
+    career_profiles = {
+        "Software Engineer": {
+            "tech": [
+                (primary_lang, 3),
+                (secondary_lang, 1),
+                (student.web_development_skill, 2),
+                (student.dsa_skill, 2),
+                (student.git_github_skill, 1),
+            ],
+            "soft": [
+                (student.problem_solving, 2),
+                (student.logical_reasoning, 2),
+                (student.communication, 1),
+            ],
+        },
+        "Data Analyst": {
+            "tech": [
+                (student.sql_skill, 3),
+                (student.data_analysis_skill, 2),
+                (student.ms_excel_skill, 1),
+                (student.power_bi_skill, 1),
+                (student.tableau_skill, 1),
+                (student.statistics_skill, 1),
+                (student.data_visualization_skill, 1),
+            ],
+            "soft": [
+                (student.analytical_thinking, 2),
+                (student.problem_solving, 1),
+                (student.communication, 1),
+            ],
+        },
+        "Data Scientist": {
+            "tech": [
+                (student.python_skill, 3),
+                (student.machine_learning_skill, 2),
+                (student.data_analysis_skill, 2),
+                (student.statistics_skill, 2),
+            ],
+            "soft": [
+                (student.analytical_thinking, 2),
+                (student.problem_solving, 2),
+                (student.communication, 1),
+            ],
+        },
+        "ML Engineer": {
+            "tech": [
+                (student.python_skill, 3),
+                (student.machine_learning_skill, 3),
+                (student.statistics_skill, 1),
+                (student.dsa_skill, 1),
+                (student.git_github_skill, 1),
+            ],
+            "soft": [
+                (student.problem_solving, 2),
+                (student.logical_reasoning, 2),
+                (student.communication, 1),
+            ],
+        },
+        "Database Administrator": {
+            "tech": [
+                (student.sql_skill, 3),
+                (student.database_management_skill, 3),
+            ],
+            "soft": [
+                (student.logical_reasoning, 2),
+                (student.problem_solving, 1),
+                (student.communication, 1),
+            ],
+        },
+        "Cloud Engineer": {
+            "tech": [
+                (student.cloud_computing_skill, 3),
+                (student.devops_skill, 3),
+                (student.networking_cybersecurity_skill, 1),
+                (student.git_github_skill, 1),
+            ],
+            "soft": [
+                (student.problem_solving, 2),
+                (student.logical_reasoning, 1),
+                (student.communication, 1),
+            ],
+        },
+        "Cybersecurity Analyst": {
+            "tech": [
+                (student.networking_cybersecurity_skill, 4),
+                (student.c_skill, 1),
+                (student.python_skill, 1),
+            ],
+            "soft": [
+                (student.logical_reasoning, 2),
+                (student.problem_solving, 2),
+                (student.communication, 1),
+            ],
+        },
     }
 
     metrics: Dict[str, Dict[str, Any]] = {}
-    for career_name, weighted_skills in career_skill_weights.items():
-        raw_score = sum(value * weight for value, weight in weighted_skills)
-        max_score = sum(MAX_SKILL_RATING * weight for _, weight in weighted_skills)
-        ratio = Fraction(raw_score, max_score)
+    for career_name, groups in career_profiles.items():
+        tech_raw = sum(value * weight for value, weight in groups["tech"])
+        tech_max = sum(MAX_SKILL_RATING * weight for _, weight in groups["tech"])
+
+        soft_raw = sum(value * weight for value, weight in groups["soft"])
+        soft_max = sum(MAX_SKILL_RATING * weight for _, weight in groups["soft"])
+
+        tech_pct = (tech_raw / tech_max) * 100 if tech_max else 0.0
+        soft_pct = (soft_raw / soft_max) * 100 if soft_max else 0.0
+
+        combined_pct = round((TECH_WEIGHT * tech_pct) + (SOFT_WEIGHT * soft_pct), 1)
+        combined_raw = tech_raw + soft_raw
+        combined_max = tech_max + soft_max
+
         metrics[career_name] = {
-            "raw": raw_score,
-            "max": max_score,
-            "ratio": ratio,
-            "percentage": round(float(ratio * 100), 1),
+            "raw": combined_raw,
+            "max": combined_max,
+            "ratio": Fraction(round(combined_pct * 10), 1000),
+            "percentage": combined_pct,
         }
     return metrics
 
