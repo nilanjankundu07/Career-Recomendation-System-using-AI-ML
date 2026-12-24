@@ -383,15 +383,13 @@
 }
 .hero-brand-display {
   font-family: 'Syne', sans-serif;
-  font-size: clamp(3.2rem, 7vw, 5.2rem);
+  font-size: clamp(1.85rem, 9vw, 5.2rem);
   font-weight: 800;
-  letter-spacing: -2px;
+  letter-spacing: -0.04em;
   line-height: 1.05;
-  color: #ffffff;
-  margin-bottom: 16px;
-  text-shadow: 0 0 36px rgba(139, 92, 246, 0.35);
+  max-width: 100%;
+  word-break: keep-all;
 }
-
 .hero-brand-display span {
   background: linear-gradient(90deg, #8b5cf6, #ec4899);
   -webkit-background-clip: text;
