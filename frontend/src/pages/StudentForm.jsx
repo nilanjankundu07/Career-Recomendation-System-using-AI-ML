@@ -454,8 +454,7 @@ function StudentForm() {
                     setSelectedTechnicalSkill(e.target.value)
                   }
                 >
-                  <option value="">Select a Technical Skill</option>
-
+<option value="" disabled hidden>Select a Technical Skill</option>
                   {technicalSkillOptions.map((skill) => (
                     <option
                       key={skill}
@@ -479,8 +478,7 @@ function StudentForm() {
                     setTechnicalRating(e.target.value)
                   }
                 >
-                  <option value="">Rating</option>
-
+<option value="" disabled hidden>Rating</option>
                   {Array.from({ length: 10 }, (_, index) => (
                     <option key={index + 1} value={index + 1}>
                       {index + 1}
@@ -547,8 +545,7 @@ function StudentForm() {
                     setSelectedGeneralSkill(e.target.value)
                   }
                 >
-                  <option value="">Select a General Skill</option>
-
+<option value="" disabled hidden>Select a General Skill</option>
                   {generalSkillOptions.map((skill) => (
                     <option
                       key={skill}
@@ -572,8 +569,7 @@ function StudentForm() {
                     setGeneralRating(e.target.value)
                   }
                 >
-                  <option value="">Rating</option>
-
+<option value="" disabled hidden>Rating</option>
                   {Array.from({ length: 10 }, (_, index) => (
                     <option key={index + 1} value={index + 1}>
                       {index + 1}
