@@ -13,29 +13,34 @@ function Recommendation() {
 
   useEffect(() => {
     const storedResult = sessionStorage.getItem("recommendationResult");
+    const storedMl = sessionStorage.getItem("mlRecommendationResult");
 
-    if (!storedResult) {
+    let parsedResult = null;
+    let parsedMl = null;
+
+    if (storedResult) {
+      try {
+        parsedResult = JSON.parse(storedResult);
+      } catch {
+        parsedResult = null;
+      }
+    }
+
+    if (storedMl) {
+      try {
+        parsedMl = JSON.parse(storedMl);
+      } catch {
+        parsedMl = null;
+      }
+    }
+
+    if (!parsedResult && !parsedMl) {
       navigate("/");
       return;
     }
 
-    const result = JSON.parse(storedResult);
-    if (result.career_id == null || !result.raw_scores || !result.max_scores) {
-      navigate("/form");
-      return;
-    }
-    setRecommendation(result);
-
-    const storedMl = sessionStorage.getItem("mlRecommendationResult");
-    if (storedMl) {
-      try {
-        setMlResult(JSON.parse(storedMl));
-      } catch {
-        setMlResult(null);
-      }
-    } else {
-      setMlResult(null);
-    }
+    setRecommendation(parsedResult);
+    setMlResult(parsedMl);
 
     const fetchCareers = async () => {
       try {
@@ -51,7 +56,7 @@ function Recommendation() {
     fetchCareers();
   }, [navigate]);
 
-  if (!recommendation || loading) {
+  if ((!recommendation && !mlResult) || loading) {
     return (
       <div className="recommendation-loading">
         <div className="loading-card">
@@ -63,29 +68,44 @@ function Recommendation() {
     );
   }
 
-  const recommendedCareer = recommendation.recommended_career;
-  const careerScores = recommendation.career_scores || {};
-  const rawScores = recommendation.raw_scores || {};
-  const maxScores = recommendation.max_scores || {};
-  const tiedCareers = recommendation.tied_careers || [];
-  const otherTiedCareers = tiedCareers.filter(
-    (name) => name !== recommendedCareer
-  );
+  // Use the ML prediction as the single source of truth; fall back to rule result if unavailable
+  const usingMl = Boolean(mlResult && mlResult.predicted_career);
 
-  const careerDetails = careers.find(
-    (career) => career.id === recommendation.career_id
-  );
+  const recommendedCareer = usingMl
+    ? mlResult.predicted_career
+    : recommendation?.recommended_career;
 
-  const scoreEntries = Object.entries(careerScores)
-    .sort(([nameA, scoreA], [nameB, scoreB]) => {
-      const diff = Number(scoreB) - Number(scoreA);
-      if (diff !== 0) return diff;
-      const rawDiff =
-        Number(rawScores[nameB] || 0) - Number(rawScores[nameA] || 0);
-      if (rawDiff !== 0) return rawDiff;
-      return nameA.localeCompare(nameB);
-    })
-    .slice(0, 4);
+  const activeCareerId = usingMl
+    ? (mlResult.career_id ??
+        careers.find((c) => c.name === recommendedCareer)?.id ??
+        recommendation?.career_id)
+    : recommendation?.career_id;
+
+  const careerDetails =
+    careers.find((career) => career.id === activeCareerId) ||
+    careers.find((career) => career.name === recommendedCareer);
+
+  // Build unified top-4 match score rows
+  const scoreRows = usingMl
+    ? (mlResult.top_predictions || []).slice(0, 4).map((item) => ({
+        name: item.name,
+        percentage: Math.min(Math.max(Number(item.probability), 0), 100),
+      }))
+    : Object.entries(recommendation?.career_scores || {})
+        .sort(([nameA, scoreA], [nameB, scoreB]) => {
+          const diff = Number(scoreB) - Number(scoreA);
+          if (diff !== 0) return diff;
+          const rawDiff =
+            Number(recommendation?.raw_scores?.[nameB] || 0) -
+            Number(recommendation?.raw_scores?.[nameA] || 0);
+          if (rawDiff !== 0) return rawDiff;
+          return nameA.localeCompare(nameB);
+        })
+        .slice(0, 4)
+        .map(([name, score]) => ({
+          name,
+          percentage: Math.min(Math.max(Number(score), 0), 100),
+        }));
 
   const requiredSkills = careerDetails?.required_skills
     ? careerDetails.required_skills
@@ -103,8 +123,8 @@ function Recommendation() {
   };
 
   const handleExploreCareer = () => {
-    if (recommendation.career_id != null) {
-      navigate(`/career/${recommendation.career_id}`);
+    if (activeCareerId != null) {
+      navigate(`/career/${activeCareerId}`);
     } else {
       navigate("/");
     }
@@ -116,8 +136,8 @@ function Recommendation() {
         <div className="brand-section">
           <div className="brand-icon">🎓</div>
           <span className="brand-title">
-  Cogni<span className="brand-accent">vance</span>
-</span>
+            Cogni<span className="brand-accent">vance</span>
+          </span>
         </div>
 
         <div className="nav-links">
@@ -186,15 +206,13 @@ function Recommendation() {
           <div>
             <h3>Why this career?</h3>
             <p>
-              This career received the highest normalized skill match from the
-              recommendation engine based on your submitted profile.
-              {recommendation.is_tie && otherTiedCareers.length > 0 && (
-                <>
-                  {" "}
-                  Tied on match percentage with {otherTiedCareers.join(", ")}{" "}
-                  (ordered by total rated points, then alphabetically).
-                </>
-              )}
+              {usingMl
+                ? `This career received the highest estimated probability (${Number(
+                    mlResult.confidence
+                  ).toFixed(1)}%) from the ${mlResult.model_name} v${
+                    mlResult.model_version
+                  } model based on your submitted skills and academic profile.`
+                : "This career received the highest normalized skill match from the recommendation engine based on your submitted profile."}
             </p>
 
             <div className="skill-chips">
@@ -226,117 +244,49 @@ function Recommendation() {
 
               <div>
                 <h2>Career Match Scores</h2>
-                <p>Top career options based on your profile:</p>
+                <p>
+                  {usingMl
+                    ? `Estimated probabilities from ${mlResult.model_name} v${mlResult.model_version}:`
+                    : "Top career options based on your profile:"}
+                </p>
               </div>
             </div>
 
             <span className="score-note">
-              Based on your profile
+              {usingMl ? "ML Probability" : "Based on your profile"}
             </span>
           </div>
 
           <div className="scores-card">
-            {scoreEntries.map(([career, score]) => {
-              const percentage = Math.min(Math.max(Number(score), 0), 100);
-              const rawScore = rawScores[career];
-              const maxScore = maxScores[career];
-
-              return (
-                <div className="score-row" key={career}>
-                  <div className="score-info">
-                    <span className="career-name">{career}</span>
-                    <strong>
-                      {rawScore != null && maxScore != null
-                        ? `${rawScore}/${maxScore}`
-                        : `${percentage.toFixed(1)}%`}
-                    </strong>
-                  </div>
-
-                  <div className="score-bar">
-                    <div
-                      className={`score-fill ${
-                        career === recommendedCareer ? "highlight" : ""
-                      }`}
-                      style={{ width: `${percentage}%` }}
-                    ></div>
-                  </div>
-
-                  <span className="score-percentage">
-                    {Number.isInteger(percentage)
-                      ? `${percentage}%`
-                      : `${percentage.toFixed(1)}%`}
-                  </span>
+            {scoreRows.map(({ name, percentage }) => (
+              <div className="score-row" key={name}>
+                <div className="score-info">
+                  <span className="career-name">{name}</span>
+                  <strong>{percentage.toFixed(1)}%</strong>
                 </div>
-              );
-            })}
-          </div>
-        </section>
 
-        {mlResult && (
-          <section className="ml-comparison-section">
-            <div className="ml-header">
-              <div>
-                <span className="ml-badge">
-                  ML Comparison &middot; {mlResult.model_name} v{mlResult.model_version}
+                <div className="score-bar">
+                  <div
+                    className={`score-fill ${
+                      name === recommendedCareer ? "highlight" : ""
+                    }`}
+                    style={{ width: `${percentage}%` }}
+                  ></div>
+                </div>
+
+                <span className="score-percentage">
+                  {Number.isInteger(percentage)
+                    ? `${percentage}%`
+                    : `${percentage.toFixed(1)}%`}
                 </span>
-                <h2>Machine Learning Prediction</h2>
               </div>
-              <span
-                className={`ml-agreement-pill ${
-                  mlResult.predicted_career === recommendedCareer ? "agree" : "differ"
-                }`}
-              >
-                {mlResult.predicted_career === recommendedCareer
-                  ? "Agrees with Rule Engine"
-                  : "Differs from Rule Engine"}
-              </span>
-            </div>
+            ))}
 
-            <div className="ml-body">
-              <div className="ml-summary-box">
-                <span className="ml-summary-label">Top ML Prediction</span>
-                <h3>{mlResult.predicted_career}</h3>
-                <p className="ml-confidence">
-                  Estimated probability: <strong>{Number(mlResult.confidence).toFixed(1)}%</strong>
-                </p>
-                {mlResult.career_id != null &&
-                  mlResult.predicted_career !== recommendedCareer && (
-                    <button
-                      type="button"
-                      className="ml-explore-btn"
-                      onClick={() => navigate(`/career/${mlResult.career_id}`)}
-                    >
-                      Explore {mlResult.predicted_career}
-                    </button>
-                  )}
-              </div>
-
-              <div className="ml-probs-box">
-                {(mlResult.top_predictions || []).map((item) => {
-                  const pct = Math.min(Math.max(Number(item.probability), 0), 100);
-                  return (
-                    <div className="ml-prob-row" key={item.name}>
-                      <span className="ml-prob-name">{item.name}</span>
-                      <div className="ml-prob-bar">
-                        <div
-                          className={`ml-prob-fill ${
-                            item.name === mlResult.predicted_career ? "top" : ""
-                          }`}
-                          style={{ width: `${pct}%` }}
-                        ></div>
-                      </div>
-                      <span className="ml-prob-pct">{pct.toFixed(1)}%</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {mlResult.data_note && (
+            {usingMl && mlResult.data_note && (
               <p className="ml-data-note">{mlResult.data_note}</p>
             )}
-          </section>
-        )}
+          </div>
+        </section>
 
         <section className="overview-section">
           <div className="section-heading">
