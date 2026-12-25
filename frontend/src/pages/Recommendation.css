@@ -3153,3 +3153,39 @@
     white-space: nowrap;
   }
 }
+.recommendation-page {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  min-height: 100vh;
+  overflow-x: clip;
+  overflow-x: hidden;
+  margin: 0;
+  padding: 0;
+}
+
+.recommendation-navbar,
+.recommendation-container,
+.result-header,
+.recommended-card,
+.why-career-card,
+.scores-section,
+.scores-card,
+.overview-section,
+.overview-grid,
+.overview-card,
+.bottom-actions {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.recommendation-page * {
+  max-width: 100%;
+}
+
+.recommendation-page::before,
+.recommendation-page::after {
+  max-width: 100%;
+}
